@@ -324,6 +324,7 @@
         <button class="tab-btn" id="tab_user" onclick="selectActionTab('使用者変更')">使用者変更</button>
         <button class="tab-btn danger-tab" id="tab_defect" onclick="selectActionTab('不具合報告')">不具合報告</button>
         <button class="tab-btn" id="tab_fix" onclick="selectActionTab('不具合対応完了')">対応・修理完了</button>
+        <button class="tab-btn danger-tab" id="tab_dispose" style="grid-column: 1 / -1;" onclick="selectActionTab('破棄')">破棄登録（使用終了・廃棄）</button>
       </div>
 
       <label for="f_staff">記録者（職員名）※必須</label>
@@ -380,8 +381,16 @@
         <select id="f_fixStatus">
           <option value="稼働中">稼働中（使用再開）</option>
           <option value="保管中">保管中（予備へ戻す）</option>
-          <option value="廃棄済">廃棄済</option>
+          <option value="破棄">破棄（使用終了）</option>
         </select>
+      </div>
+
+      <!-- 破棄登録 -->
+      <div id="form_dispose" class="hidden">
+        <label for="f_disposeReason">破棄の理由・詳細 ※必須</label>
+        <textarea id="f_disposeReason" placeholder="例：フレーム破損により修理不可のため破棄／老朽化により入れ替え"></textarea>
+        <label for="f_disposeNote">処分方法・備考（任意）</label>
+        <input type="text" id="f_disposeNote" placeholder="例：業者回収済／粗大ごみ手配予定">
       </div>
 
       <button id="submitActionBtn" class="btn-primary" onclick="submitAction()">この内容で登録する</button>
@@ -589,7 +598,7 @@
     let cls = 'badge-ok';
     if (eq.status === '修理中' || eq.lastCheckResult === '異常あり') cls = 'badge-danger';
     else if (eq.status === '要点検') cls = 'badge-warn';
-    else if (eq.status === '保管中' || eq.status === '廃棄済') cls = 'badge-mute';
+    else if (eq.status === '保管中' || (eq.status === '廃棄済' || eq.status === '破棄')) cls = 'badge-mute';
     badge.innerHTML = `<span class="badge ${cls}">${escapeHtml(eq.status || '稼働中')}</span>`;
 
     const memoBox = document.getElementById('d_memoBox');
@@ -622,14 +631,15 @@
       '定期点検': ['tab_check', 'form_check'],
       '使用者変更': ['tab_user', 'form_user'],
       '不具合報告': ['tab_defect', 'form_defect'],
-      '不具合対応完了': ['tab_fix', 'form_fix']
+      '不具合対応完了': ['tab_fix', 'form_fix'],
+      '破棄': ['tab_dispose', 'form_dispose']
     };
     Object.keys(map).forEach(k => {
       document.getElementById(map[k][0]).classList.toggle('active', k === action);
       document.getElementById(map[k][1]).classList.toggle('hidden', k !== action);
     });
     const btn = document.getElementById('submitActionBtn');
-    btn.classList.toggle('btn-danger', action === '不具合報告');
+    btn.classList.toggle('btn-danger', action === '不具合報告' || action === '破棄');
     btn.textContent = action + 'を登録する';
   }
 
@@ -662,6 +672,10 @@
       payload.responseDetail = document.getElementById('f_responseDetail').value.trim();
       payload.newStatus = document.getElementById('f_fixStatus').value;
       if (!payload.responseDetail) return showToast('対応内容を入力してください');
+    } else if (currentAction === '破棄') {
+      payload.responseDetail = document.getElementById('f_disposeReason').value.trim();
+      payload.note = document.getElementById('f_disposeNote').value.trim();
+      if (!payload.responseDetail) return showToast('破棄の理由を入力してください');
     }
 
     const btn = document.getElementById('submitActionBtn');
@@ -671,7 +685,7 @@
       const res = await callGasApi('recordAction', { payload: payload });
       btn.disabled = false;
       showToast(res.message);
-      ['f_checkDefect','f_checkNote','f_newUser','f_userNote','f_defectDetail','f_responseDetail']
+      ['f_checkDefect','f_checkNote','f_newUser','f_userNote','f_defectDetail','f_responseDetail','f_disposeReason','f_disposeNote']
         .forEach(id => document.getElementById(id).value = '');
       loadEquipment(currentId);
     } catch (err) {
@@ -762,7 +776,7 @@
       let cls = 'badge-ok';
       if (item.status === '修理中' || item.lastCheckResult === '異常あり') cls = 'badge-danger';
       else if (item.status === '要点検') cls = 'badge-warn';
-      else if (item.status === '保管中' || item.status === '廃棄済') cls = 'badge-mute';
+      else if (item.status === '保管中' || (item.status === '廃棄済' || item.status === '破棄')) cls = 'badge-mute';
       return `
         <div class="list-item" onclick="loadEquipment('${escapeHtml(item.id)}')">
           <div>
